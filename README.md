@@ -53,7 +53,7 @@ Supabase, Render, Vercel · Claude API.
 | Faiz | Fed politika faizi, ABD 2Y, 10Y, getiri eğrisi (10Y-2Y), 10Y reel faiz | FRED |
 | Risk | VIX, MOVE, yüksek getirili tahvil farkı | Yahoo, FRED |
 | Likidite | Fed bilançosu, M2, stablecoin arzı | FRED, DefiLlama |
-| Kripto | Bitcoin, Ethereum, BTC fonlama oranı | Binance |
+| Kripto | Bitcoin, Ethereum, BTC fonlama oranı | Binance, Hyperliquid |
 
 Yeni gösterge eklemek: [`backend/app/indicators.py`](backend/app/indicators.py) içine bir satır.
 

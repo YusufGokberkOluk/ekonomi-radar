@@ -16,7 +16,7 @@ Eklenenler ve neden:
 | Yüksek getirili tahvil farkı | Kredi stresi: şirketlerin borçlanma maliyeti |
 | Fed bilançosu, M2 | Sistemdeki para miktarı (likidite) |
 | Stablecoin arzı | Kripto piyasasına girmeye hazır "kuru barut" |
-| BTC fonlama oranı | Kripto türev piyasasındaki kaldıraç ve yön |
+| BTC fonlama oranı | Kripto türev piyasasındaki kaldıraç ve yön (Hyperliquid; Binance vadeli API'si ABD sunucularına kapalı) |
 | BIST 100 (dolar bazlı) | TL'deki değer kaybından arındırılmış gerçek performans (türetilmiş seri) |
 
 Yeni veri kaynakları: Binance vadeli işlemler (fonlama), DefiLlama (stablecoin).

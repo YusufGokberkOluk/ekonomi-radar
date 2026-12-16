@@ -122,3 +122,12 @@ def test_database_url_normalization(monkeypatch, raw, expected):
     from app import config
     monkeypatch.setenv("DATABASE_URL", raw)
     assert config.database_url() == expected
+
+
+def test_source_change_wipes_old_observations(session):
+    ind = ingest.sync_catalog(session, [SPEC])["TEST"]
+    ingest.upsert_observations(session, ind.id, [(D1, 1.0), (D2, 2.0)])
+    moved = IndicatorSpec("TEST", "Test", "borsa", "other", "SYM2", "puan", "")
+    ingest.sync_catalog(session, [moved])
+    assert _values(session, ind.id) == []
+    assert ind.source == "other"

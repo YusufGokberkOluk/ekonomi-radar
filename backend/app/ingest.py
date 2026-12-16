@@ -39,6 +39,10 @@ def sync_catalog(session: Session, catalog: list[IndicatorSpec] = CATALOG) -> di
             ind = Indicator(code=spec.code)
             session.add(ind)
             existing[spec.code] = ind
+        if ind.id is not None and (ind.source, ind.source_symbol) != (spec.source, spec.source_symbol):
+            # Kaynak değişti: eski kaynağın verisi yenisiyle tek seride karışmasın
+            session.execute(delete(Observation).where(Observation.indicator_id == ind.id))
+            ind.last_fetched_at = None
         ind.name = spec.name
         ind.category = spec.category
         ind.source = spec.source

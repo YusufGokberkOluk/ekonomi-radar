@@ -102,9 +102,9 @@ CATALOG: list[IndicatorSpec] = [
                   "En büyük kripto varlık; küresel likiditeye çok duyarlı."),
     IndicatorSpec("ETH", "Ethereum", "kripto", "binance", "ETHUSDT", "usd",
                   "İkinci büyük kripto varlık."),
-    IndicatorSpec("BTCFUND", "BTC Fonlama Oranı (yıllık)", "kripto", "binance_funding", "BTCUSDT", "yuzde",
-                  "Vadeli işlemlerde long'ların short'lara ödediği oran. Çok yüksekse kaldıraç birikmiş, "
-                  "ani düşüşte zincirleme tasfiye riski var."),
+    IndicatorSpec("BTCFUND", "BTC Fonlama Oranı (yıllık)", "kripto", "hyperliquid_funding", "BTC", "yuzde",
+                  "Vadeli işlemlerde long'ların short'lara ödediği oran (Hyperliquid). Çok yüksekse kaldıraç "
+                  "birikmiş, ani düşüşte zincirleme tasfiye riski var."),
     # --- Türetilmiş (diğerlerinden hesaplanır; listenin sonunda olmalı) ---
     IndicatorSpec("BIST100USD", "BIST 100 (Dolar bazlı)", "borsa", "derived", "BIST100/USDTRY", "usd",
                   "BIST 100 / USDTRY. TL'deki değer kaybını ayıklar; yabancı yatırımcının gördüğü getiri."),

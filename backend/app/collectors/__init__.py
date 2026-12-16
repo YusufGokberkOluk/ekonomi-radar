@@ -8,7 +8,7 @@ ne olduğunu bilmek zorunda kalmaz; yeni kaynak eklemek = yeni bir modül + bura
 import datetime as dt
 from collections.abc import Callable
 
-from . import binance, defillama, fred, yahoo
+from . import binance, defillama, fred, hyperliquid, yahoo
 
 Rows = list[tuple[dt.date, float]]
 Fetcher = Callable[[str, dt.date | None], Rows]
@@ -19,5 +19,6 @@ FETCHERS: dict[str, Fetcher] = {
     "binance": binance.fetch,
     "binance_funding": binance.fetch_funding,
     "defillama": defillama.fetch,
+    "hyperliquid_funding": hyperliquid.fetch,
 }
 # "derived" kaynağı burada değil: diğer göstergelerden veritabanında hesaplanır (ingest.py).

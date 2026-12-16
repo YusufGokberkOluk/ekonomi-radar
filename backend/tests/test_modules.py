@@ -176,3 +176,17 @@ def test_snapshot_skips_stale_indicators_and_adds_forward_change(session):
     assert [i["code"] for i in items] == ["X"]
     assert items[0]["last_date"] == dt.date(2020, 3, 1)
     assert items[0]["after_change"] == pytest.approx((190 / 160 - 1) * 100)
+
+
+def test_hyperliquid_funding_annualizes_by_interval():
+    from app.collectors import hyperliquid
+
+    day_ms = 1_700_000_000_000 - 1_700_000_000_000 % 86_400_000
+    # Gerçekteki sıra: önce 8 saatlik dönem, sonra saatlik
+    eight_hourly = [{"time": day_ms + h * 8 * 3_600_000, "fundingRate": "0.0001"} for h in range(3)]
+    hourly = [{"time": day_ms + 86_400_000 + h * 3_600_000, "fundingRate": "0.0000125"} for h in range(24)]
+    rows = hyperliquid.parse(hourly + eight_hourly)
+    assert len(rows) == 2
+    # 0,00125%/saat ve 0,01%/8 saat: ikisi de yıllık %10,95
+    assert rows[0][1] == pytest.approx(10.95)
+    assert rows[1][1] == pytest.approx(10.95)
