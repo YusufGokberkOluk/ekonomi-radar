@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Yerel veritabanı (veri betikle yeniden üretilebilir)
+backend/data/
+
+# Node / Next.js
+node_modules/
+.next/
+
+# Gizli ayarlar
+.env
+.env.*
+!.env.example

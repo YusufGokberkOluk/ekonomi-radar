@@ -1,0 +1,21 @@
+# Render "Blueprint": API servisini tanımlar. Render panelinde "New > Blueprint" ile bu repo seçilir.
+services:
+  - type: web
+    name: ekonomi-radar-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.0"
+      - key: DATABASE_URL
+        sync: false   # Supabase bağlantı adresi panelden girilir
+      - key: CORS_ORIGINS
+        sync: false   # ör. https://ekonomi-radar.vercel.app
+      - key: FRED_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false

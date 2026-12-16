@@ -1,0 +1,168 @@
+@import "tailwindcss";
+
+/*
+ * Renk sistemi: tüm renkler görevine göre (rolüne göre) adlandırılır.
+ * Grafik serileri renk körlüğü doğrulamasından geçmiş sabit sırayla atanır
+ * (açık ve koyu temada ayrı adımlar). Durum renkleri (dikkat/sıra dışı/aşırı)
+ * sadece durum için kullanılır ve her zaman simge + etiketle birlikte gösterilir.
+ */
+:root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --surface-2: #f3f3f3;
+  --ink: #191919;
+  --muted: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.1);
+  --accent: #1b64be;
+
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+
+  --status-good: #0aac23;
+  --status-warning: #fbb315;
+  --status-serious: #f18a59;
+  --status-critical: #dc3c3d;
+
+  /* Fiyat yönü: renk tek başına değil, her zaman ▲/▼ ve işaretle birlikte */
+  --up: #0a7d24;
+  --down: #cc2b2b;
+  --hero-from: #0f2a4a;
+  --hero-to: #1b64be;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface: #191919;
+    --surface-2: #222222;
+    --ink: #efefef;
+    --muted: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255, 255, 255, 0.1);
+    --accent: #6aabf1;
+
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+
+    --up: #3ccf63;
+    --down: #ff6b6b;
+    --hero-from: #0b1a2e;
+    --hero-to: #17457e;
+  }
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-grid: var(--grid);
+  --color-line: var(--border);
+  --color-accent: var(--accent);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.prose-tr p + p {
+  margin-top: 0.75rem;
+}
+
+/* --- Gazete düzeni --- */
+h1, h2, h3, .serif {
+  font-family: var(--font-serif);
+}
+
+.kicker {
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.rule-double {
+  border-top: 3px double var(--ink);
+}
+
+.rule-heavy {
+  border-top: 2px solid var(--ink);
+}
+
+.section-title {
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 700;
+  border-top: 2px solid var(--ink);
+  padding-top: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.headline-link:hover .headline {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.news-placeholder {
+  background:
+    radial-gradient(circle at 70% 40%, transparent 0 18%, rgba(255, 255, 255, 0.08) 18.5% 19%, transparent 19.5% 34%,
+      rgba(255, 255, 255, 0.08) 34.5% 35%, transparent 35.5%),
+    linear-gradient(135deg, var(--hero-from), var(--hero-to));
+}
+
+.article-body p {
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  line-height: 1.75;
+}
+.article-body p + p {
+  margin-top: 1.1rem;
+  clear: left;
+}
+.article-body p:first-child::first-letter {
+  float: left;
+  font-size: 3.4rem;
+  line-height: 0.9;
+  padding: 0.25rem 0.4rem 0 0;
+  font-weight: 700;
+}
