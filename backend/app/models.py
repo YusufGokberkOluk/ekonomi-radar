@@ -41,6 +41,16 @@ class Summary(Base):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime)
 
 
+class OnchainStatus(Base):
+    """İzlenen blokzincir adresinin son bilinen durumu (adres başına bir satır, JSON metni)."""
+
+    __tablename__ = "onchain_status"
+
+    address: Mapped[str] = mapped_column(String(64), primary_key=True)
+    data: Mapped[str] = mapped_column(Text)
+    fetched_at: Mapped[dt.datetime] = mapped_column(DateTime)
+
+
 class NewsItem(Base):
     """Haber akışlarından (RSS/Atom) gelen başlıklar. Haberin tamamı değil: başlık,
     kısa özet, fotoğraf ve kaynağa bağlantı. `tags` haberde geçen göstergelerin kodları."""

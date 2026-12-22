@@ -70,7 +70,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <p>
               Haberler Bloomberg HT, TRT Haber, Dünya, Habertürk, NTV ve Google Haberler akışlarından alınır; başlık ve kısa
               özet gösterilir, haberin tamamı yayıncının sitesindedir. Piyasa verisi: Yahoo Finance, FRED, Binance,
-              DefiLlama, mempool.space.
+              DefiLlama, blockstream.info, mempool.space.
             </p>
             <p>
               &ldquo;Radar analiz&rdquo; metinleri verilerden otomatik üretilir ve neden tahmini yapmaz. Bu site bilgilendirme

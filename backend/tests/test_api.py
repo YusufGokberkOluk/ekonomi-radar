@@ -3,7 +3,7 @@ import datetime as dt
 import pytest
 from fastapi.testclient import TestClient
 
-from app import ingest
+from app import ingest, onchain
 from app.api import app, get_session
 from app.indicators import IndicatorSpec
 
@@ -80,3 +80,13 @@ def test_rates_report_basis_points(session_factory):
     finally:
         app.dependency_overrides.clear()
     assert item["change_pct"] is None and item["change_bp"] == 1.0
+
+
+def test_genesis_is_served_from_database(client, session_factory, monkeypatch):
+    assert client.get("/api/onchain/genesis").status_code == 503
+    status = onchain.parse_address({"chain_stats": {"tx_count": 7}}, [], onchain.GENESIS_ADDRESS)
+    monkeypatch.setattr(onchain, "fetch_status", lambda address: status)
+    with session_factory() as s:
+        onchain.refresh(s)
+    data = client.get("/api/onchain/genesis").json()
+    assert data["tx_count"] == 7 and data["updated_at"].endswith("Z")

@@ -104,7 +104,7 @@ async function Status() {
         <a href={data.explorer_url} className="text-accent hover:underline" target="_blank" rel="noreferrer">
           mempool.space&apos;te aç
         </a>{" "}
-        · Veri 10 dakikada bir yenilenir.
+        · Son güncelleme: {dt.format(new Date(data.updated_at))}
       </p>
     </div>
   );

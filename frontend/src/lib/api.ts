@@ -110,6 +110,7 @@ export type Genesis = {
   pending_tx_count: number;
   recent: { txid: string | null; confirmed: boolean; block_time: number | null; direction: "giris" | "cikis"; btc: number }[];
   explorer_url: string;
+  updated_at: string;
 };
 
 export type Summary = {

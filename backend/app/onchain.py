@@ -6,26 +6,28 @@ Bu yüzden "Satoshi'nin adresinde hareket var" haberleri çıkar. Ama adrese par
 Satoshi'nin bir şey yaptığı anlamına gelmez. Satoshi'nin hareket etmesi, adresten para
 ÇIKMASI demektir ve bu bugüne kadar hiç olmadı.
 
-Kaynak: mempool.space ve blockstream.info (anahtarsız, aynı veri biçimi). İkisine birden
-sorulur, ilk cevap veren kullanılır: mempool.space Render'daki sunucumuza cevap vermiyor.
+Kaynak: blockstream.info, olmazsa mempool.space (anahtarsız, aynı veri biçimi).
+İki site de Render'daki sunucumuza cevap vermiyor. Bu yüzden veriyi API değil, GitHub Actions'taki
+veri çekme işi (ingest.py) alıp veritabanına yazar; API sadece veritabanından okur.
 """
 
-import threading
+import datetime as dt
+import json
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import httpx
+from sqlalchemy.orm import Session
+
+from .models import OnchainStatus
 
 GENESIS_ADDRESS = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
-SOURCES = ("https://mempool.space/api", "https://blockstream.info/api")
-CACHE_SECONDS = 600
-DEADLINE_SECONDS = 8  # toplam bekleme; bu kutu yüzünden sayfa kilitlenmesin
-RETRY_SECONDS = 60  # başarısız denemeden sonra kaynaklara yeniden sormadan önce bekle
+SOURCES = ("https://blockstream.info/api", "https://mempool.space/api")
+DEADLINE_SECONDS = 40  # bir kaynağa ayrılan toplam süre
 SATS_PER_BTC = 100_000_000
 
-_cache: dict[str, tuple[float, dict]] = {}
-_failed_at: dict[str, float] = {}
-_lock = threading.Lock()
+
+class OnchainError(RuntimeError):
+    """Hiçbir kaynaktan veri alınamadı."""
 
 
 def parse_address(data: dict, recent_txs: list[dict], address: str) -> dict:
@@ -63,48 +65,45 @@ def parse_address(data: dict, recent_txs: list[dict], address: str) -> dict:
     }
 
 
-def _load(api: str, address: str) -> dict:
-    with httpx.Client(timeout=5) as client:
-        info = client.get(f"{api}/address/{address}")
-        info.raise_for_status()
-        txs = client.get(f"{api}/address/{address}/txs")
-        txs.raise_for_status()
-    return parse_address(info.json(), txs.json(), address)
+def _get_json(client: httpx.Client, url: str, deadline: float):
+    """httpx'in timeout'u her okumayı ayrı ayrı sınırlar; cevabı damla damla gönderen bir
+    sunucu işi saatlerce bekletebilir. Toplam süreyi bu yüzden kendimiz kontrol ediyoruz."""
+    body = bytearray()
+    with client.stream("GET", url) as resp:
+        resp.raise_for_status()
+        for chunk in resp.iter_bytes():
+            body += chunk
+            if time.monotonic() > deadline:
+                raise httpx.ReadTimeout("toplam süre doldu")
+    return json.loads(body)
 
 
-def _first_answer(address: str) -> dict | None:
-    """Kaynakların hepsine sor, ilk geçerli cevabı döndür; DEADLINE_SECONDS dolarsa None.
-
-    httpx'in timeout'u toplam süreyi değil her adımı (bağlanma, tek okuma) sınırlar; cevabı
-    damla damla gönderen bir sunucu istediği kadar bekletebilir. Bu yüzden istekler ayrı
-    iş parçacıklarında çalışır ve toplam süreye burada sınır konur.
-    """
-    pool = ThreadPoolExecutor(max_workers=len(SOURCES))
-    try:
-        futures = [pool.submit(_load, api, address) for api in SOURCES]
-        for future in as_completed(futures, timeout=DEADLINE_SECONDS):
-            if future.exception() is None:
-                return future.result()
-    except TimeoutError:
-        pass
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
-    return None
+def fetch_status(address: str) -> dict:
+    problems = []
+    for api in SOURCES:
+        deadline = time.monotonic() + DEADLINE_SECONDS
+        try:
+            with httpx.Client(timeout=10) as client:
+                info = _get_json(client, f"{api}/address/{address}", deadline)
+                txs = _get_json(client, f"{api}/address/{address}/txs", deadline)
+            return parse_address(info, txs, address)
+        except (httpx.HTTPError, ValueError) as exc:
+            problems.append(f"{api}: {type(exc).__name__}")
+    raise OnchainError("; ".join(problems))
 
 
-def genesis_status() -> dict:
-    address = GENESIS_ADDRESS
-    with _lock:
-        now = time.time()
-        cached = _cache.get(address)
-        if cached and now - cached[0] < CACHE_SECONDS:
-            return cached[1]
-        if now - _failed_at.get(address, 0) >= RETRY_SECONDS:
-            result = _first_answer(address)
-            if result is not None:
-                _cache[address] = (time.time(), result)
-                return result
-            _failed_at[address] = time.time()
-    if cached:
-        return cached[1]  # kaynaklar kapalı: son başarılı sonuç
-    raise httpx.HTTPError("kaynaklar zamanında cevap vermedi, birazdan yeniden deneyin")
+def refresh(session: Session, address: str = GENESIS_ADDRESS) -> dict:
+    """Güncel durumu çekip veritabanına yaz (veri çekme işi çağırır)."""
+    status = fetch_status(address)
+    now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+    session.merge(OnchainStatus(address=address, data=json.dumps(status), fetched_at=now))
+    session.commit()
+    return status
+
+
+def load(session: Session, address: str = GENESIS_ADDRESS) -> dict | None:
+    """Veritabanındaki son durum; hiç çekilmediyse None."""
+    row = session.get(OnchainStatus, address)
+    if row is None:
+        return None
+    return {**json.loads(row.data), "updated_at": row.fetched_at.replace(tzinfo=dt.timezone.utc)}

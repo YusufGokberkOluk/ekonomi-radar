@@ -10,7 +10,6 @@ from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from typing import Literal
 
-import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -217,6 +216,7 @@ class GenesisStatus(BaseModel):
     pending_tx_count: int
     recent: list[OnchainTx]
     explorer_url: str
+    updated_at: dt.datetime
 
 
 class SummaryResponse(BaseModel):
@@ -479,12 +479,12 @@ def event_detail(slug: str, session: Session = Depends(get_session)) -> dict:
 
 
 @app.get("/api/onchain/genesis", response_model=GenesisStatus)
-def genesis() -> dict:
+def genesis(session: Session = Depends(get_session)) -> dict:
     """Satoshi'nin genesis adresi: Giriş mi var, çıkış mı?"""
-    try:
-        return onchain.genesis_status()
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail=f"Blokzincir verisi alınamadı: {exc}") from exc
+    status = onchain.load(session)
+    if status is None:
+        raise HTTPException(status_code=503, detail="Veri henüz alınmadı; bir sonraki güncellemede gelecek.")
+    return status
 
 
 @app.get("/api/summary", response_model=SummaryResponse)

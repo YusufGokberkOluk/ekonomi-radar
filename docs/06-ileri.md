@@ -19,8 +19,9 @@ göstergeler).
 
 ## 2. Blokzincir: Satoshi'nin cüzdanı ([`onchain.py`](../backend/app/onchain.py))
 
-Bitcoin'in genesis adresi (`1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa`) mempool.space üzerinden
-izlenir. Adrese gelen işlemler sembolik bağışlardır; önemli olan **çıkış** olup olmadığı.
+Bitcoin'in genesis adresi (`1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa`) blockstream.info
+(yedeği mempool.space) üzerinden izlenir. Bu siteler Render'a cevap vermediği için veriyi saatlik
+veri çekme işi alıp veritabanına yazar, API oradan okur. Adrese gelen işlemler sembolik bağışlardır; önemli olan **çıkış** olup olmadığı.
 Çıkış olursa `satoshi_moved: true` döner ve arayüz bunu kırmızı uyarıyla gösterir.
 
 İlk konuşmamızdaki örnek ("Satoshi'nin hesabında hareketler oldu") için ilk bakılacak yer burası.

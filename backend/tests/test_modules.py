@@ -1,8 +1,6 @@
 """Büyük resim, takvim, olaylar, blokzincir, özet ve yeni toplayıcılar."""
 
 import datetime as dt
-import threading
-import time
 
 import httpx
 import numpy as np
@@ -134,51 +132,52 @@ def test_genesis_outgoing_sets_moved_flag():
     assert onchain.parse_address(info, [], onchain.GENESIS_ADDRESS)["satoshi_moved"] is True
 
 
-@pytest.fixture
-def genesis_sources(monkeypatch):
-    """Kaynakların yerine sahte fonksiyonlar koyar; önbellek her testte boş başlar."""
-    monkeypatch.setattr(onchain, "_cache", {})
-    monkeypatch.setattr(onchain, "_failed_at", {})
-    monkeypatch.setattr(onchain, "SOURCES", ("a", "b"))
-    monkeypatch.setattr(onchain, "DEADLINE_SECONDS", 0.2)
-    behaviour, calls = {}, []
-
-    def fake_load(api, address):
-        calls.append(api)
-        return behaviour[api]()
-
-    monkeypatch.setattr(onchain, "_load", fake_load)
-    release = threading.Event()
-    yield behaviour, calls, release
-    release.set()  # takılı iş parçacıklarını bırak
+GENESIS_INFO = {"chain_stats": {"funded_txo_sum": 100, "tx_count": 1}}
 
 
-def fail():
-    raise httpx.ConnectError("kapalı")
+REAL_CLIENT = httpx.Client
 
 
-def test_genesis_uses_other_source_when_one_hangs(genesis_sources):
-    behaviour, calls, release = genesis_sources
-    behaviour.update(a=release.wait, b=lambda: {"kaynak": "b"})
-    assert onchain.genesis_status() == {"kaynak": "b"}
-    assert onchain.genesis_status() == {"kaynak": "b"} and len(calls) == 2  # ikincisi önbellekten
+def genesis_transport(monkeypatch, handler):
+    monkeypatch.setattr(onchain.httpx, "Client",
+                        lambda **kw: REAL_CLIENT(transport=httpx.MockTransport(handler), **kw))
 
 
-def test_genesis_gives_up_quickly_and_does_not_retry_at_once(genesis_sources):
-    behaviour, calls, release = genesis_sources
-    behaviour.update(a=release.wait, b=fail)
-    t0 = time.monotonic()
-    for _ in range(2):
-        with pytest.raises(httpx.HTTPError):
-            onchain.genesis_status()
-    assert time.monotonic() - t0 < 2 and len(calls) == 2
+def test_genesis_is_stored_from_second_source_when_first_fails(session, monkeypatch):
+    def handler(request):
+        if request.url.host == "blockstream.info":
+            raise httpx.ConnectTimeout("kapalı")
+        return httpx.Response(200, json=[] if request.url.path.endswith("/txs") else GENESIS_INFO)
+
+    genesis_transport(monkeypatch, handler)
+    assert onchain.load(session) is None
+    onchain.refresh(session)
+    onchain.refresh(session)  # ikinci kez: aynı satır güncellenir
+    data = onchain.load(session)
+    assert data["tx_count"] == 1 and data["updated_at"].tzinfo is not None
 
 
-def test_genesis_returns_last_result_when_sources_are_down(genesis_sources):
-    behaviour, _, _ = genesis_sources
-    behaviour.update(a=fail, b=fail)
-    onchain._cache[onchain.GENESIS_ADDRESS] = (0.0, {"eski": True})
-    assert onchain.genesis_status() == {"eski": True}
+def test_genesis_failure_keeps_last_data_and_does_not_fail_ingest(session, monkeypatch, capsys):
+    genesis_transport(monkeypatch, lambda r: httpx.Response(200, json=[] if r.url.path.endswith("/txs") else GENESIS_INFO))
+    onchain.refresh(session)
+    genesis_transport(monkeypatch, lambda r: httpx.Response(403))
+    with pytest.raises(onchain.OnchainError):
+        onchain.refresh(session)
+    ingest.refresh_genesis(session)
+    assert "HATA  GENESIS" in capsys.readouterr().out
+    assert onchain.load(session)["tx_count"] == 1
+
+
+def test_genesis_stops_reading_a_dripping_response(monkeypatch):
+    class Drip(httpx.SyncByteStream):
+        def __iter__(self):
+            while True:
+                yield b" "
+
+    genesis_transport(monkeypatch, lambda r: httpx.Response(200, stream=Drip()))
+    monkeypatch.setattr(onchain, "DEADLINE_SECONDS", 0.05)
+    with pytest.raises(onchain.OnchainError, match="ReadTimeout"):
+        onchain.fetch_status(onchain.GENESIS_ADDRESS)
 
 
 # --- Özet ---

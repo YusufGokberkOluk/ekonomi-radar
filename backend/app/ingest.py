@@ -23,6 +23,7 @@ import time
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from . import onchain
 from .collectors import FETCHERS, Rows
 from .data_quality import BAD_POINTS, drop_bad_points
 from .db import SessionLocal, init_db
@@ -197,6 +198,18 @@ def is_stale(ind: Indicator) -> bool:
     return ind.last_fetched_at is None or now - ind.last_fetched_at > limit
 
 
+def refresh_genesis(session: Session) -> None:
+    """Satoshi'nin adresi. Yan bilgi olduğu için hatası işi başarısız saymaz; sayfa son
+    başarılı veriyi tarihiyle gösterir."""
+    t0 = time.perf_counter()
+    try:
+        status = onchain.refresh(session)
+        print(f"  OK    GENESIS  {status['tx_count']} işlem  ({time.perf_counter() - t0:.1f} sn)")
+    except Exception as exc:
+        session.rollback()
+        print(f"  HATA  GENESIS  {type(exc).__name__}: {exc}  ({time.perf_counter() - t0:.1f} sn)")
+
+
 def run(codes: list[str] | None = None, full: bool = False) -> bool:
     """Tüm (veya seçilen) göstergeleri çek. Müdahale gerektiren bir sorun yoksa True döner."""
     init_db()
@@ -225,6 +238,8 @@ def run(codes: list[str] | None = None, full: bool = False) -> bool:
                 failed.append(ind)
                 failures[ind.source] = failures.get(ind.source, 0) + 1
                 print(f"  HATA  {ind.code:<8} {ind.last_error}  ({time.perf_counter() - t0:.1f} sn)")
+        if codes is None:
+            refresh_genesis(session)
         stale = [ind.code for ind in failed if is_stale(ind)]
         recent = [ind.code for ind in failed if ind.code not in stale]
     if recent:
