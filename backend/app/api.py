@@ -409,7 +409,10 @@ def historical_moves(
 ) -> HistoricalMoves:
     """Tarihteki en büyük düşüşler/yükselişler (olay bazında) ve sonraki 30 günde ne olduğu."""
     ind = find_indicator(session, code)
-    meta, values = services.load_all(session)[ind.code]
+    data = services.load_all(session)
+    if ind.code not in data:  # yeni eklendi, analizi arka planda hazırlanıyor
+        raise HTTPException(status_code=404, detail=f"Analiz henüz hazır değil: {code}")
+    meta, values = data[ind.code]
     unit = analysis.change_unit(meta["unit"])
     moves = analysis.top_moves(values, analysis.HORIZON_BY_CODE[horizon], unit, direction, limit)
     return HistoricalMoves(code=ind.code, name=ind.name, horizon=horizon, direction=direction,
