@@ -131,3 +131,38 @@ def test_source_change_wipes_old_observations(session):
     ingest.sync_catalog(session, [moved])
     assert _values(session, ind.id) == []
     assert ind.source == "other"
+
+
+@pytest.mark.parametrize("hours_ago,full,expected", [
+    (6, False, True),     # geçici hata: veri yeni, e-posta gerekmez
+    (30, False, False),   # uzun süredir güncellenemiyor: gerçek sorun
+    (None, False, False),  # hiç veri alınamadı
+    (6, True, False),     # --full'da her hata önemli
+])
+def test_run_fails_only_when_data_is_stale(session_factory, monkeypatch, hours_ago, full, expected):
+    sync = ingest.sync_catalog
+    with session_factory() as s:
+        ind = sync(s, [SPEC])["TEST"]
+        if hours_ago is not None:
+            now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+            ind.last_fetched_at = now - dt.timedelta(hours=hours_ago)
+        s.commit()
+
+    def broken(symbol, start):
+        raise RuntimeError("HTTP 403")
+
+    monkeypatch.setitem(ingest.FETCHERS, "fake", broken)
+    monkeypatch.setattr(ingest, "init_db", lambda: None)
+    monkeypatch.setattr(ingest, "SessionLocal", session_factory)
+    monkeypatch.setattr(ingest, "sync_catalog", lambda s: sync(s, [SPEC]))
+    assert ingest.run(["TEST"], full=full) is expected
+    with session_factory() as s:
+        assert "403" in s.scalar(select(Indicator.last_error))
+
+
+def test_series_without_backup_get_a_longer_limit():
+    now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+    two_days, ten_days = now - dt.timedelta(days=2), now - dt.timedelta(days=10)
+    assert ingest.is_stale(Indicator(code="US10Y", last_fetched_at=two_days))
+    assert not ingest.is_stale(Indicator(code="M2", last_fetched_at=two_days))
+    assert ingest.is_stale(Indicator(code="M2", last_fetched_at=ten_days))

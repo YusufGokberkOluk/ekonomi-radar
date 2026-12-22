@@ -8,6 +8,10 @@ Kullanım (backend klasöründen):
 Artımlı modda her göstergenin veritabanındaki son tarihinden REFETCH_DAYS gün
 geriye gidilir. Kaynaklar son günleri sonradan düzeltebildiği (ve bugünün değeri
 gün içinde değiştiği) için bu pencere yeniden yazılır.
+
+Çıkış kodu: tek bir geçici hata işi başarısız saymaz; bir sonraki çalıştırma açığı kapatır.
+Bir gösterge STALE_AFTER süresince (yedek kaynağı olmayanlarda 7 gün) güncellenemediyse (ya da --full'da herhangi bir hatada)
+kod 1 ile çıkılır, GitHub Actions da e-posta gönderir.
 """
 
 import argparse
@@ -27,6 +31,9 @@ from .models import Indicator, Observation
 
 REFETCH_DAYS = 10
 SOURCE_DOWN_AFTER = 2  # aynı kaynakta art arda bu kadar hata olursa kalanları atla
+STALE_AFTER = dt.timedelta(hours=24)  # bu kadar süredir güncellenemeyen gösterge gerçek sorundur
+# Yedek kaynağı olmayan FRED serileri: FRED günlerce kapalı kalabiliyor, haftalık/aylık seride önemi az.
+STALE_AFTER_BY_CODE = {code: dt.timedelta(days=7) for code in ("HYSPREAD", "FEDBS", "M2")}
 CHUNK_SIZE = 2000
 
 
@@ -183,10 +190,17 @@ def ingest_indicator(session: Session, ind: Indicator, full: bool = False) -> in
     return count
 
 
+def is_stale(ind: Indicator) -> bool:
+    """Son başarılı güncelleme izin verilen süreden eski mi (ya da hiç olmamış mı)?"""
+    now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+    limit = STALE_AFTER_BY_CODE.get(ind.code, STALE_AFTER)
+    return ind.last_fetched_at is None or now - ind.last_fetched_at > limit
+
+
 def run(codes: list[str] | None = None, full: bool = False) -> bool:
-    """Tüm (veya seçilen) göstergeleri çek. Hepsi başarılıysa True döner."""
+    """Tüm (veya seçilen) göstergeleri çek. Müdahale gerektiren bir sorun yoksa True döner."""
     init_db()
-    ok = True
+    failed: list[Indicator] = []
     with SessionLocal() as session:
         indicators = sync_catalog(session)
         targets = [indicators[c] for c in (codes or [s.code for s in CATALOG])]
@@ -197,7 +211,7 @@ def run(codes: list[str] | None = None, full: bool = False) -> bool:
                 # Kaynak çökmüşse her göstergede zaman aşımını beklemeyelim.
                 ind.last_error = f"{ind.source} kaynağına ulaşılamadı; bu güncellemede atlandı."
                 session.commit()
-                ok = False
+                failed.append(ind)
                 print(f"  ATLA  {ind.code:<8} {ind.last_error}")
                 continue
             try:
@@ -208,10 +222,16 @@ def run(codes: list[str] | None = None, full: bool = False) -> bool:
                 session.rollback()
                 ind.last_error = f"{type(exc).__name__}: {exc}"[:1000]
                 session.commit()
-                ok = False
+                failed.append(ind)
                 failures[ind.source] = failures.get(ind.source, 0) + 1
                 print(f"  HATA  {ind.code:<8} {ind.last_error}  ({time.perf_counter() - t0:.1f} sn)")
-    return ok
+        stale = [ind.code for ind in failed if is_stale(ind)]
+        recent = [ind.code for ind in failed if ind.code not in stale]
+    if recent:
+        print(f"Uyarı: bu sefer güncellenemedi, elde yakın tarihli veri var: {', '.join(recent)}")
+    if stale:
+        print(f"SORUN: uzun süredir güncellenemiyor: {', '.join(stale)}")
+    return not (failed if full else stale)
 
 
 def main() -> None:

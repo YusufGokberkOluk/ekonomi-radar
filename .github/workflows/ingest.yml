@@ -26,6 +26,8 @@ jobs:
         working-directory: backend
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # İsteğe bağlı: resmi FRED API anahtarı. Boşsa CSV yolu ve yedek kaynaklar kullanılır.
+      FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
