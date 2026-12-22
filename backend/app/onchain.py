@@ -6,19 +6,26 @@ Bu yüzden "Satoshi'nin adresinde hareket var" haberleri çıkar. Ama adrese par
 Satoshi'nin bir şey yaptığı anlamına gelmez. Satoshi'nin hareket etmesi, adresten para
 ÇIKMASI demektir ve bu bugüne kadar hiç olmadı.
 
-Kaynak: mempool.space herkese açık API'si (anahtarsız).
+Kaynak: mempool.space ve blockstream.info (anahtarsız, aynı veri biçimi). İkisine birden
+sorulur, ilk cevap veren kullanılır: mempool.space Render'daki sunucumuza cevap vermiyor.
 """
 
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import httpx
 
 GENESIS_ADDRESS = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
-API = "https://mempool.space/api"
+SOURCES = ("https://mempool.space/api", "https://blockstream.info/api")
 CACHE_SECONDS = 600
+DEADLINE_SECONDS = 8  # toplam bekleme; bu kutu yüzünden sayfa kilitlenmesin
+RETRY_SECONDS = 60  # başarısız denemeden sonra kaynaklara yeniden sormadan önce bekle
 SATS_PER_BTC = 100_000_000
 
 _cache: dict[str, tuple[float, dict]] = {}
+_failed_at: dict[str, float] = {}
+_lock = threading.Lock()
 
 
 def parse_address(data: dict, recent_txs: list[dict], address: str) -> dict:
@@ -56,15 +63,48 @@ def parse_address(data: dict, recent_txs: list[dict], address: str) -> dict:
     }
 
 
-def genesis_status() -> dict:
-    cached = _cache.get(GENESIS_ADDRESS)
-    if cached and time.time() - cached[0] < CACHE_SECONDS:
-        return cached[1]
-    with httpx.Client(timeout=20) as client:
-        info = client.get(f"{API}/address/{GENESIS_ADDRESS}")
+def _load(api: str, address: str) -> dict:
+    with httpx.Client(timeout=5) as client:
+        info = client.get(f"{api}/address/{address}")
         info.raise_for_status()
-        txs = client.get(f"{API}/address/{GENESIS_ADDRESS}/txs")
+        txs = client.get(f"{api}/address/{address}/txs")
         txs.raise_for_status()
-    result = parse_address(info.json(), txs.json(), GENESIS_ADDRESS)
-    _cache[GENESIS_ADDRESS] = (time.time(), result)
-    return result
+    return parse_address(info.json(), txs.json(), address)
+
+
+def _first_answer(address: str) -> dict | None:
+    """Kaynakların hepsine sor, ilk geçerli cevabı döndür; DEADLINE_SECONDS dolarsa None.
+
+    httpx'in timeout'u toplam süreyi değil her adımı (bağlanma, tek okuma) sınırlar; cevabı
+    damla damla gönderen bir sunucu istediği kadar bekletebilir. Bu yüzden istekler ayrı
+    iş parçacıklarında çalışır ve toplam süreye burada sınır konur.
+    """
+    pool = ThreadPoolExecutor(max_workers=len(SOURCES))
+    try:
+        futures = [pool.submit(_load, api, address) for api in SOURCES]
+        for future in as_completed(futures, timeout=DEADLINE_SECONDS):
+            if future.exception() is None:
+                return future.result()
+    except TimeoutError:
+        pass
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    return None
+
+
+def genesis_status() -> dict:
+    address = GENESIS_ADDRESS
+    with _lock:
+        now = time.time()
+        cached = _cache.get(address)
+        if cached and now - cached[0] < CACHE_SECONDS:
+            return cached[1]
+        if now - _failed_at.get(address, 0) >= RETRY_SECONDS:
+            result = _first_answer(address)
+            if result is not None:
+                _cache[address] = (time.time(), result)
+                return result
+            _failed_at[address] = time.time()
+    if cached:
+        return cached[1]  # kaynaklar kapalı: son başarılı sonuç
+    raise httpx.HTTPError("kaynaklar zamanında cevap vermedi, birazdan yeniden deneyin")

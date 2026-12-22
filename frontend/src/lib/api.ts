@@ -4,6 +4,8 @@
  * Sadece sunucu bileşenlerinde kullanılır; API adresi tarayıcıya açılmaz.
  */
 
+import { cache } from "react";
+
 const API_URL = process.env.API_URL ?? "http://localhost:8000";
 
 export type Horizon = "1G" | "1H" | "1A";
@@ -184,10 +186,14 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string): Promise<T> {
+// Ücretsiz plandaki backend uykudan 30-60 saniyede uyanıyor; sınır bundan kısa olmamalı.
+const TIMEOUT_MS = 60_000;
+
+// `signal` verilen fetch'i Next.js tekilleştirmez; aynı adres bir sayfada bir kez istensin diye cache().
+const load = cache(async (path: string): Promise<unknown> => {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`);
+    res = await fetch(`${API_URL}${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch {
     throw new ApiError(0, `Veri servisine ulaşılamadı (${API_URL}). Backend çalışıyor mu?`);
   }
@@ -198,7 +204,11 @@ export async function api<T>(path: string): Promise<T> {
     } catch {}
     throw new ApiError(res.status, String(detail));
   }
-  return res.json() as Promise<T>;
+  return res.json();
+});
+
+export async function api<T>(path: string): Promise<T> {
+  return (await load(path)) as T;
 }
 
 /** Hata fırlatmak yerine sonucu ya da hata mesajını döndürür (sayfanın bir bölümü çökmesin diye). */

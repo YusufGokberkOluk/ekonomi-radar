@@ -1,7 +1,10 @@
 """Büyük resim, takvim, olaylar, blokzincir, özet ve yeni toplayıcılar."""
 
 import datetime as dt
+import threading
+import time
 
+import httpx
 import numpy as np
 import pandas as pd
 import pytest
@@ -129,6 +132,53 @@ def test_genesis_incoming_is_not_satoshi_moving():
 def test_genesis_outgoing_sets_moved_flag():
     info = {"chain_stats": {"funded_txo_sum": 10, "spent_txo_sum": 10, "spent_txo_count": 1, "tx_count": 2}}
     assert onchain.parse_address(info, [], onchain.GENESIS_ADDRESS)["satoshi_moved"] is True
+
+
+@pytest.fixture
+def genesis_sources(monkeypatch):
+    """Kaynakların yerine sahte fonksiyonlar koyar; önbellek her testte boş başlar."""
+    monkeypatch.setattr(onchain, "_cache", {})
+    monkeypatch.setattr(onchain, "_failed_at", {})
+    monkeypatch.setattr(onchain, "SOURCES", ("a", "b"))
+    monkeypatch.setattr(onchain, "DEADLINE_SECONDS", 0.2)
+    behaviour, calls = {}, []
+
+    def fake_load(api, address):
+        calls.append(api)
+        return behaviour[api]()
+
+    monkeypatch.setattr(onchain, "_load", fake_load)
+    release = threading.Event()
+    yield behaviour, calls, release
+    release.set()  # takılı iş parçacıklarını bırak
+
+
+def fail():
+    raise httpx.ConnectError("kapalı")
+
+
+def test_genesis_uses_other_source_when_one_hangs(genesis_sources):
+    behaviour, calls, release = genesis_sources
+    behaviour.update(a=release.wait, b=lambda: {"kaynak": "b"})
+    assert onchain.genesis_status() == {"kaynak": "b"}
+    assert onchain.genesis_status() == {"kaynak": "b"} and len(calls) == 2  # ikincisi önbellekten
+
+
+def test_genesis_gives_up_quickly_and_does_not_retry_at_once(genesis_sources):
+    behaviour, calls, release = genesis_sources
+    behaviour.update(a=release.wait, b=fail)
+    t0 = time.monotonic()
+    for _ in range(2):
+        with pytest.raises(httpx.HTTPError):
+            onchain.genesis_status()
+    assert time.monotonic() - t0 < 2 and len(calls) == 2
+
+
+def test_genesis_returns_last_result_when_sources_are_down(genesis_sources):
+    behaviour, _, _ = genesis_sources
+    behaviour.update(a=fail, b=fail)
+    onchain._cache[onchain.GENESIS_ADDRESS] = (0.0, {"eski": True})
+    assert onchain.genesis_status() == {"eski": True}
 
 
 # --- Özet ---
